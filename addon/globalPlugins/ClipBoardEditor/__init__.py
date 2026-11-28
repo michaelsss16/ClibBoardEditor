@@ -15,50 +15,51 @@ import xml.etree.ElementTree as ET
 # CONFIGURAÇÕES E CONSTANTES
 # ============================================================
 
-MAX_ANALYSIS_LENGTH = 300_000  # Limite de ~300 KB para validações de formato
+LIMITE_ANALISE_MAXIMA = 300_000
 
-RE_WHITESPACE = re.compile(r"\s+")
-RE_SQL_STRINGS = re.compile(r"'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"")
-RE_SQL_DETECT = re.compile(
+EXPRESSAO_ESPACOS_EM_BRANCO = re.compile(r"\s+")
+EXPRESSAO_LITERAIS_SQL = re.compile(r"'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"")
+EXPRESSAO_DETECCAO_SQL = re.compile(
 	r"^(SELECT|INSERT|UPDATE|DELETE|WITH|CREATE|ALTER|"
 	r"DROP|TRUNCATE|EXEC|EXECUTE|MERGE|DECLARE|SET)\b",
 	re.IGNORECASE,
 )
-RE_XML_START = re.compile(r"^<[\w:.-]+(?:\s|>)", re.DOTALL)
+EXPRESSAO_INICIO_XML = re.compile(r"^<[\w:.-]+(?:\s|>)", re.DOTALL)
 
 # ============================================================
 # IDENTIFICAÇÃO DE FORMATOS
 # ============================================================
 
 
-def detectFormat(text):
-	if not text or len(text) > MAX_ANALYSIS_LENGTH:
+def detectarFormato(texto):
+	"""Identifica JSON, XML ou SQL sem alterar o texto recebido."""
+	if not texto or len(texto) > LIMITE_ANALISE_MAXIMA:
 		return None
 
-	content = text.strip()
-	if not content:
+	conteudo = texto.strip()
+	if not conteudo:
 		return None
 
 	# JSON: objetos e arrays.
-	if (content.startswith("{") and content.endswith("}")) or (
-		content.startswith("[") and content.endswith("]")
+	if (conteudo.startswith("{") and conteudo.endswith("}")) or (
+		conteudo.startswith("[") and conteudo.endswith("]")
 	):
 		try:
-			json.loads(content)
+			json.loads(conteudo)
 			return "json"
 		except json.JSONDecodeError:
 			pass
 
 	# XML.
-	if content.startswith("<?xml") or RE_XML_START.match(content):
+	if conteudo.startswith("<?xml") or EXPRESSAO_INICIO_XML.match(conteudo):
 		try:
-			ET.fromstring(content)
+			ET.fromstring(conteudo)
 			return "xml"
 		except Exception:
 			pass
 
 	# SQL.
-	if RE_SQL_DETECT.match(content):
+	if EXPRESSAO_DETECCAO_SQL.match(conteudo):
 		return "sql"
 
 	return None
@@ -69,21 +70,21 @@ def detectFormat(text):
 # ============================================================
 
 
-def formatSQL(text):
-	if len(text) > MAX_ANALYSIS_LENGTH:
-		return text
+def formatarSQL(texto):
+	"""Protege literais de texto antes de aplicar quebras às palavras-chave SQL."""
+	if len(texto) > LIMITE_ANALISE_MAXIMA:
+		return texto
 
-	# Isola e protege strings literais para não quebrar conteúdo entre aspas
-	literals = []
+	literais = []
 
-	def save_literal(match):
-		literals.append(match.group(0))
-		return f"__SQL_LITERAL_{len(literals) - 1}__"
+	def salvarLiteral(resultadoCorrespondente):
+		literais.append(resultadoCorrespondente.group(0))
+		return f"__SQL_LITERAL_{len(literais) - 1}__"
 
-	text_protected = RE_SQL_STRINGS.sub(save_literal, text)
-	formatted = RE_WHITESPACE.sub(" ", text_protected.strip())
+	textoProtegido = EXPRESSAO_LITERAIS_SQL.sub(salvarLiteral, texto)
+	textoFormatado = EXPRESSAO_ESPACOS_EM_BRANCO.sub(" ", textoProtegido.strip())
 
-	keywords = [
+	palavrasChave = [
 		"SELECT",
 		"FROM",
 		"WHERE",
@@ -116,36 +117,36 @@ def formatSQL(text):
 		"OFFSET",
 	]
 
-	for keyword in sorted(keywords, key=len, reverse=True):
-		pattern = r"\b" + re.escape(keyword) + r"\b"
-		formatted = re.sub(
-			pattern,
-			"\n" + keyword,
-			formatted,
+	for palavraChave in sorted(palavrasChave, key=len, reverse=True):
+		padrao = r"\b" + re.escape(palavraChave) + r"\b"
+		textoFormatado = re.sub(
+			padrao,
+			"\n" + palavraChave,
+			textoFormatado,
 			flags=re.IGNORECASE,
 		)
 
-	lines = formatted.splitlines()
-	result = []
+	linhas = textoFormatado.splitlines()
+	resultado = []
 
-	for line in lines:
-		line = line.strip()
-		if not line:
+	for linha in linhas:
+		linha = linha.strip()
+		if not linha:
 			continue
 
-		upper_line = line.upper()
-		if upper_line.startswith(("AND ", "OR ", "ON ")):
-			result.append("    " + line)
+		linhaMaiuscula = linha.upper()
+		if linhaMaiuscula.startswith(("AND ", "OR ", "ON ")):
+			resultado.append("    " + linha)
 		else:
-			result.append(line)
+			resultado.append(linha)
 
-	final_sql = "\n".join(result).strip()
+	sqlFinal = "\n".join(resultado).strip()
 
 	# Restaura as strings literais originais
-	for idx, literal in enumerate(literals):
-		final_sql = final_sql.replace(f"__SQL_LITERAL_{idx}__", literal)
+	for indice, literal in enumerate(literais):
+		sqlFinal = sqlFinal.replace(f"__SQL_LITERAL_{indice}__", literal)
 
-	return final_sql
+	return sqlFinal
 
 
 # ============================================================
@@ -153,17 +154,18 @@ def formatSQL(text):
 # ============================================================
 
 
-def formatXML(text):
-	root = ET.fromstring(text)
+def formatarXML(texto):
+	"""Organiza um documento XML válido preservando seu conteúdo."""
+	raiz = ET.fromstring(texto)
 	if hasattr(ET, "indent"):
-		ET.indent(root, space="    ")
-		return ET.tostring(root, encoding="unicode")
+		ET.indent(raiz, space="    ")
+		return ET.tostring(raiz, encoding="unicode")
 	else:
 		from xml.dom import minidom
 
-		parsed = minidom.parseString(text)
-		formatted = parsed.toprettyxml(indent="    ")
-		return "\n".join(line for line in formatted.splitlines() if line.strip())
+		documentoAnalisado = minidom.parseString(texto)
+		textoFormatado = documentoAnalisado.toprettyxml(indent="    ")
+		return "\n".join(linha for linha in textoFormatado.splitlines() if linha.strip())
 
 
 # ============================================================
@@ -171,62 +173,62 @@ def formatXML(text):
 # ============================================================
 
 
-class ClipboardEditorDialog(wx.Dialog):
-	def __init__(self, parent, clipboard_text, history):
+class DialogoEditorAreaTransferencia(wx.Dialog):
+	def __init__(self, pai, textoAreaTransferencia, historico):
 		super().__init__(
-			parent,
+			pai,
 			title="Editor da área de transferência",
 			size=(1000, 550),
 			style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER,
 		)
 
-		self.history = list(history)
-		self.detectedFormat = None
-		self._formatTimer = None
+		self.historico = list(historico)
+		self.formatoDetectado = None
+		self._temporizadorFormato = None
 
 		# ----------------------------------------------------
 		# ÁREA PRINCIPAL
 		# ----------------------------------------------------
 
-		mainSizer = wx.BoxSizer(wx.VERTICAL)
+		organizadorPrincipal = wx.BoxSizer(wx.VERTICAL)
 
-		instructions = wx.StaticText(
+		instrucaoEdicao = wx.StaticText(
 			self,
 			label="Edite o conteúdo. Pressione Ctrl+Shift+S para salvar, ou ESC para cancelar.",
 		)
 
-		mainSizer.Add(
-			instructions,
+		organizadorPrincipal.Add(
+			instrucaoEdicao,
 			0,
 			wx.ALL,
 			10,
 		)
 
-		contentSizer = wx.BoxSizer(wx.HORIZONTAL)
+		organizadorConteudo = wx.BoxSizer(wx.HORIZONTAL)
 
 		# ----------------------------------------------------
 		# EDITOR DE TEXTO (Sem quebra de linha visual)
 		# ----------------------------------------------------
 
-		editorSizer = wx.BoxSizer(wx.VERTICAL)
+		organizadorEditor = wx.BoxSizer(wx.VERTICAL)
 
-		self.textCtrl = wx.TextCtrl(
+		self.controleTexto = wx.TextCtrl(
 			self,
-			value=clipboard_text,
+			value=textoAreaTransferencia,
 			style=wx.TE_MULTILINE | wx.TE_DONTWRAP | wx.HSCROLL | wx.TE_RICH2,
 		)
 
-		self.textCtrl.SetName("Texto para edição")
+		self.controleTexto.SetName("Texto para edição")
 
-		editorSizer.Add(
-			self.textCtrl,
+		organizadorEditor.Add(
+			self.controleTexto,
 			1,
 			wx.EXPAND | wx.ALL,
 			5,
 		)
 
-		contentSizer.Add(
-			editorSizer,
+		organizadorConteudo.Add(
+			organizadorEditor,
 			3,
 			wx.EXPAND | wx.ALL,
 			5,
@@ -236,58 +238,58 @@ class ClipboardEditorDialog(wx.Dialog):
 		# HISTÓRICO
 		# ----------------------------------------------------
 
-		historySizer = wx.BoxSizer(wx.VERTICAL)
+		organizadorHistorico = wx.BoxSizer(wx.VERTICAL)
 
-		historyLabel = wx.StaticText(
+		rotuloHistorico = wx.StaticText(
 			self,
 			label="Últimos 10 textos copiados",
 		)
 
-		historySizer.Add(
-			historyLabel,
+		organizadorHistorico.Add(
+			rotuloHistorico,
 			0,
 			wx.ALL,
 			5,
 		)
 
-		self.historyList = wx.ListBox(
+		self.listaHistorico = wx.ListBox(
 			self,
 			choices=[],
 			style=wx.LB_SINGLE,
 		)
 
-		self.historyList.SetName(
+		self.listaHistorico.SetName(
 			"Histórico dos últimos 10 textos copiados",
 		)
 
-		historySizer.Add(
-			self.historyList,
+		organizadorHistorico.Add(
+			self.listaHistorico,
 			1,
 			wx.EXPAND | wx.ALL,
 			5,
 		)
 
-		historyInstructions = wx.StaticText(
+		instrucaoHistorico = wx.StaticText(
 			self,
 			label="Selecione um texto e pressione ENTER para editar.",
 		)
 
-		historySizer.Add(
-			historyInstructions,
+		organizadorHistorico.Add(
+			instrucaoHistorico,
 			0,
 			wx.ALL,
 			5,
 		)
 
-		contentSizer.Add(
-			historySizer,
+		organizadorConteudo.Add(
+			organizadorHistorico,
 			2,
 			wx.EXPAND | wx.ALL,
 			5,
 		)
 
-		mainSizer.Add(
-			contentSizer,
+		organizadorPrincipal.Add(
+			organizadorConteudo,
 			1,
 			wx.EXPAND,
 		)
@@ -296,114 +298,114 @@ class ClipboardEditorDialog(wx.Dialog):
 		# BOTÕES
 		# ----------------------------------------------------
 
-		buttonSizer = wx.BoxSizer(wx.HORIZONTAL)
+		organizadorBotoes = wx.BoxSizer(wx.HORIZONTAL)
 
-		self.formatButton = wx.Button(
+		self.botaoFormatar = wx.Button(
 			self,
 			label="Formatar",
 		)
 
-		self.formatButton.Bind(
+		self.botaoFormatar.Bind(
 			wx.EVT_BUTTON,
-			self.formatContent,
+			self.formatarConteudo,
 		)
 
-		buttonSizer.Add(
-			self.formatButton,
+		organizadorBotoes.Add(
+			self.botaoFormatar,
 			0,
 			wx.ALL,
 			5,
 		)
 
-		saveButton = wx.Button(
+		botaoSalvar = wx.Button(
 			self,
 			wx.ID_OK,
 			"Salvar (Ctrl+Shift+S)",
 		)
 
-		cancelButton = wx.Button(
+		botaoCancelar = wx.Button(
 			self,
 			wx.ID_CANCEL,
 			"Cancelar (Esc)",
 		)
 
-		buttonSizer.Add(
-			saveButton,
+		organizadorBotoes.Add(
+			botaoSalvar,
 			0,
 			wx.ALL,
 			5,
 		)
 
-		buttonSizer.Add(
-			cancelButton,
+		organizadorBotoes.Add(
+			botaoCancelar,
 			0,
 			wx.ALL,
 			5,
 		)
 
-		mainSizer.Add(
-			buttonSizer,
+		organizadorPrincipal.Add(
+			organizadorBotoes,
 			0,
 			wx.ALIGN_RIGHT | wx.ALL,
 			5,
 		)
 
-		self.SetSizer(mainSizer)
+		self.SetSizer(organizadorPrincipal)
 
 		# ----------------------------------------------------
 		# EVENTOS
 		# ----------------------------------------------------
 
-		self.Bind(wx.EVT_CHAR_HOOK, self.onKeyPress)
+		self.Bind(wx.EVT_CHAR_HOOK, self.aoPressionarTecla)
 
-		self.textCtrl.Bind(wx.EVT_TEXT, self.onTextChanged)
+		self.controleTexto.Bind(wx.EVT_TEXT, self.aoTextoAlterado)
 
-		saveButton.Bind(wx.EVT_BUTTON, self.saveAndClose)
-		cancelButton.Bind(wx.EVT_BUTTON, self.cancelAndClose)
+		botaoSalvar.Bind(wx.EVT_BUTTON, self.salvarEFechar)
+		botaoCancelar.Bind(wx.EVT_BUTTON, self.cancelarEFechar)
 
-		self.updateFormatButton()
-		self.setHistory(history)
+		self.atualizarBotaoFormatar()
+		self.definirHistorico(historico)
 
-		self.textCtrl.SetFocus()
-		self.textCtrl.SetInsertionPointEnd()
+		self.controleTexto.SetFocus()
+		self.controleTexto.SetInsertionPointEnd()
 
 	# --------------------------------------------------------
 	# ATUALIZAÇÃO DO HISTÓRICO
 	# --------------------------------------------------------
 
-	def setHistory(self, history):
-		self.history = list(history)
-		choices = []
+	def definirHistorico(self, historico):
+		self.historico = list(historico)
+		opcoes = []
 
-		for index, text in enumerate(self.history):
-			preview = RE_WHITESPACE.sub(" ", text).strip()
-			if len(preview) > 100:
-				preview = preview[:100] + "..."
+		for indice, texto in enumerate(self.historico):
+			previsao = EXPRESSAO_ESPACOS_EM_BRANCO.sub(" ", texto).strip()
+			if len(previsao) > 100:
+				previsao = previsao[:100] + "..."
 
-			choices.append(f"{index + 1}. {preview}")
+			opcoes.append(f"{indice + 1}. {previsao}")
 
-		self.historyList.Set(choices)
+		self.listaHistorico.Set(opcoes)
 
 	# --------------------------------------------------------
 	# CARREGAMENTO DE UM TEXTO DO HISTÓRICO
 	# --------------------------------------------------------
 
-	def loadHistoryItem(self):
-		index = self.historyList.GetSelection()
+	def carregarItemHistorico(self):
+		indice = self.listaHistorico.GetSelection()
 
-		if index == wx.NOT_FOUND:
+		if indice == wx.NOT_FOUND:
 			ui.message("Nenhum texto selecionado.")
 			return
 
-		if index >= len(self.history):
+		if indice >= len(self.historico):
 			return
 
-		selectedText = self.history[index]
-		self.textCtrl.SetValue(selectedText)
-		self.updateFormatButton()
+		textoSelecionado = self.historico[indice]
+		self.controleTexto.SetValue(textoSelecionado)
+		self.atualizarBotaoFormatar()
 
-		self.textCtrl.SetFocus()
-		self.textCtrl.SetInsertionPointEnd()
+		self.controleTexto.SetFocus()
+		self.controleTexto.SetInsertionPointEnd()
 
 		ui.message("Texto carregado para edição.")
 
@@ -411,28 +413,28 @@ class ClipboardEditorDialog(wx.Dialog):
 	# DETECÇÃO DINÂMICA DE FORMATO
 	# --------------------------------------------------------
 
-	def onTextChanged(self, event):
-		# Debounce de 250ms para não sobrecarregar a digitação
-		if self._formatTimer and self._formatTimer.IsRunning():
-			self._formatTimer.Stop()
+	def aoTextoAlterado(self, evento):
+		"""Atrasa a atualização do formato para evitar trabalho a cada tecla."""
+		if self._temporizadorFormato and self._temporizadorFormato.IsRunning():
+			self._temporizadorFormato.Stop()
 
-		self._formatTimer = wx.CallLater(250, self.updateFormatButton)
-		event.Skip()
+		self._temporizadorFormato = wx.CallLater(250, self.atualizarBotaoFormatar)
+		evento.Skip()
 
-	def updateFormatButton(self):
-		self.detectedFormat = detectFormat(self.textCtrl.GetValue())
+	def atualizarBotaoFormatar(self):
+		self.formatoDetectado = detectarFormato(self.controleTexto.GetValue())
 
-		formatNames = {
+		nomesFormatos = {
 			"json": "Formatar JSON",
 			"xml": "Formatar XML",
 			"sql": "Formatar SQL",
 		}
 
-		if self.detectedFormat:
-			self.formatButton.SetLabel(formatNames[self.detectedFormat])
-			self.formatButton.Show()
+		if self.formatoDetectado:
+			self.botaoFormatar.SetLabel(nomesFormatos[self.formatoDetectado])
+			self.botaoFormatar.Show()
 		else:
-			self.formatButton.Hide()
+			self.botaoFormatar.Hide()
 
 		self.Layout()
 
@@ -440,85 +442,87 @@ class ClipboardEditorDialog(wx.Dialog):
 	# FORMATAÇÃO DO CONTEÚDO
 	# --------------------------------------------------------
 
-	def formatContent(self, event=None):
-		text = self.textCtrl.GetValue()
+	def formatarConteudo(self, evento=None):
+		"""Aplica a formatação ao texto editável sem escrever na área de transferência."""
+		texto = self.controleTexto.GetValue()
 
 		try:
-			if self.detectedFormat == "json":
-				parsed = json.loads(text)
-				formatted = json.dumps(parsed, indent=4, ensure_ascii=False)
-				message = "JSON formatado com sucesso!"
+			if self.formatoDetectado == "json":
+				analisado = json.loads(texto)
+				textoFormatado = json.dumps(analisado, indent=4, ensure_ascii=False)
+				mensagem = "JSON formatado com sucesso!"
 
-			elif self.detectedFormat == "xml":
-				formatted = formatXML(text)
-				message = "XML formatado com sucesso!"
+			elif self.formatoDetectado == "xml":
+				textoFormatado = formatarXML(texto)
+				mensagem = "XML formatado com sucesso!"
 
-			elif self.detectedFormat == "sql":
-				formatted = formatSQL(text)
-				message = "SQL formatado com sucesso!"
+			elif self.formatoDetectado == "sql":
+				textoFormatado = formatarSQL(texto)
+				mensagem = "SQL formatado com sucesso!"
 
 			else:
 				ui.message("Nenhum formato compatível identificado.")
 				return
 
-			self.textCtrl.SetValue(formatted)
-			self.textCtrl.SetInsertionPoint(0)
-			self.textCtrl.SetFocus()
-			self.updateFormatButton()
+			self.controleTexto.SetValue(textoFormatado)
+			self.controleTexto.SetInsertionPoint(0)
+			self.controleTexto.SetFocus()
+			self.atualizarBotaoFormatar()
 
-			ui.message(message)
+			ui.message(mensagem)
 
-		except json.JSONDecodeError as error:
-			ui.message(f"JSON inválido. Linha {error.lineno}, coluna {error.colno}.")
-			self.textCtrl.SetFocus()
+		except json.JSONDecodeError as erro:
+			ui.message(f"JSON inválido. Linha {erro.lineno}, coluna {erro.colno}.")
+			self.controleTexto.SetFocus()
 
 		except Exception:
 			logHandler.log.error("Erro ao formatar conteúdo", exc_info=True)
 			ui.message("Não foi possível formatar o conteúdo.")
-			self.textCtrl.SetFocus()
+			self.controleTexto.SetFocus()
 
 	# --------------------------------------------------------
 	# CONTROLE DE TECLADO
 	# --------------------------------------------------------
 
-	def onKeyPress(self, event):
-		keyCode = event.GetKeyCode()
-		modifiers = event.GetModifiers()
+	def aoPressionarTecla(self, evento):
+		"""Centraliza os atalhos do editor e a navegação pela lista de histórico."""
+		codigoTecla = evento.GetKeyCode()
+		modificadores = evento.GetModifiers()
 
 		# ENTER na lista carrega o texto selecionado
-		if keyCode in (wx.WXK_RETURN, wx.WXK_NUMPAD_ENTER) and self.historyList.HasFocus():
-			self.loadHistoryItem()
+		if codigoTecla in (wx.WXK_RETURN, wx.WXK_NUMPAD_ENTER) and self.listaHistorico.HasFocus():
+			self.carregarItemHistorico()
 			return
 
 		# Ctrl+Shift+S salva e fecha
-		if modifiers == (wx.MOD_CONTROL | wx.MOD_SHIFT) and keyCode in (ord("S"), ord("s")):
-			event.StopPropagation()
-			self.saveAndClose()
+		if modificadores == (wx.MOD_CONTROL | wx.MOD_SHIFT) and codigoTecla in (ord("S"), ord("s")):
+			evento.StopPropagation()
+			self.salvarEFechar()
 			return
 
 		# Ctrl+Shift+F formata o conteúdo
-		if modifiers == (wx.MOD_CONTROL | wx.MOD_SHIFT) and keyCode in (ord("F"), ord("f")):
-			event.StopPropagation()
-			self.formatContent()
+		if modificadores == (wx.MOD_CONTROL | wx.MOD_SHIFT) and codigoTecla in (ord("F"), ord("f")):
+			evento.StopPropagation()
+			self.formatarConteudo()
 			return
 
 		# ESC cancela e fecha (Padrão de acessibilidade)
-		if keyCode == wx.WXK_ESCAPE:
-			event.StopPropagation()
-			self.cancelAndClose()
+		if codigoTecla == wx.WXK_ESCAPE:
+			evento.StopPropagation()
+			self.cancelarEFechar()
 			return
 
-		event.Skip()
+		evento.Skip()
 
 	# --------------------------------------------------------
 	# SALVAR
 	# --------------------------------------------------------
 
-	def saveAndClose(self, event=None):
-		text = self.textCtrl.GetValue()
+	def salvarEFechar(self, evento=None):
+		texto = self.controleTexto.GetValue()
 
 		try:
-			api.copyToClip(text)
+			api.copyToClip(texto)
 			self.EndModal(wx.ID_OK)
 
 		except Exception:
@@ -532,9 +536,9 @@ class ClipboardEditorDialog(wx.Dialog):
 	# CANCELAR
 	# --------------------------------------------------------
 
-	def cancelAndClose(self, event=None):
-		if self._formatTimer and self._formatTimer.IsRunning():
-			self._formatTimer.Stop()
+	def cancelarEFechar(self, evento=None):
+		if self._temporizadorFormato and self._temporizadorFormato.IsRunning():
+			self._temporizadorFormato.Stop()
 		self.EndModal(wx.ID_CANCEL)
 
 
@@ -547,63 +551,65 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 	def __init__(self):
 		super().__init__()
 
-		self.activeDialog = None
-		self.clipboardHistory = []
-		self.lastClipboardText = None
-		self.terminated = False
+		self.dialogoAtivo = None
+		self.historicoAreaTransferencia = []
+		self.ultimoTextoAreaTransferencia = None
+		self.encerrado = False
 
 		try:
-			initialText = api.getClipData() or ""
+			textoInicial = api.getClipData() or ""
 		except Exception:
-			initialText = ""
+			textoInicial = ""
 
-		self.recordClipboard(initialText)
+		self.registrarAreaTransferencia(textoInicial)
 
 		# Inicia o monitoramento periódico
-		wx.CallAfter(self.scheduleClipboardCheck)
+		wx.CallAfter(self.agendarVerificacaoAreaTransferencia)
 
 	# --------------------------------------------------------
 	# REGISTRO DO HISTÓRICO
 	# --------------------------------------------------------
 
-	def recordClipboard(self, text):
-		if not text:
+	def registrarAreaTransferencia(self, texto):
+		"""Mantém no máximo dez textos distintos em memória e atualiza o diálogo aberto."""
+		if not texto:
 			return
 
-		if not self.clipboardHistory or self.clipboardHistory[0] != text:
-			self.clipboardHistory.insert(0, text)
-			self.clipboardHistory = self.clipboardHistory[:10]
+		if not self.historicoAreaTransferencia or self.historicoAreaTransferencia[0] != texto:
+			self.historicoAreaTransferencia.insert(0, texto)
+			self.historicoAreaTransferencia = self.historicoAreaTransferencia[:10]
 
-			if self.activeDialog is not None:
-				self.activeDialog.setHistory(self.clipboardHistory)
+			if self.dialogoAtivo is not None:
+				self.dialogoAtivo.definirHistorico(self.historicoAreaTransferencia)
 
 	# --------------------------------------------------------
 	# MONITORAMENTO DA ÁREA DE TRANSFERÊNCIA
 	# --------------------------------------------------------
 
-	def scheduleClipboardCheck(self):
-		if self.terminated:
+	def agendarVerificacaoAreaTransferencia(self):
+		if self.encerrado:
 			return
 
 		# Verificação com intervalo de 1000 ms para evitar bloqueios de sistema
-		self.clipboardTimer = wx.CallLater(
+		self.temporizadorAreaTransferencia = wx.CallLater(
 			1000,
-			self.checkClipboard,
+			self.verificarAreaTransferencia,
 		)
 
-	def checkClipboard(self):
-		if self.terminated:
+	def verificarAreaTransferencia(self):
+		"""Monitora mudanças sem persistir ou transmitir o conteúdo."""
+		if self.encerrado:
 			return
 
 		try:
 			try:
-				currentText = api.getClipData() or ""
+				textoAtual = api.getClipData() or ""
 			except Exception:
-				currentText = ""
+				textoAtual = ""
 
-			if currentText != self.lastClipboardText:
-				self.lastClipboardText = currentText
-				self.recordClipboard(currentText)
+			if textoAtual != self.ultimoTextoAreaTransferencia:
+				self.ultimoTextoAreaTransferencia = textoAtual
+				self.registrarAreaTransferencia(textoAtual)
 
 		except Exception:
 			logHandler.log.error(
@@ -611,7 +617,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 				exc_info=True,
 			)
 
-		self.scheduleClipboardCheck()
+		self.agendarVerificacaoAreaTransferencia()
 
 	# --------------------------------------------------------
 	# ATALHO PRINCIPAL
@@ -621,56 +627,57 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		description="Abre o editor da área de transferência",
 		gesture="kb:NVDA+shift+c",
 	)
-	def script_clipboardEditor(self, gesture):
-		wx.CallAfter(self.openEditor)
+	def script_clipboardEditor(self, gesto):
+		wx.CallAfter(self.abrirEditor)
 
 	# --------------------------------------------------------
 	# ABERTURA DO EDITOR
 	# --------------------------------------------------------
 
-	def openEditor(self):
-		if self.activeDialog is not None:
-			oldDialog = self.activeDialog
+	def abrirEditor(self):
+		"""Impede a abertura concorrente sem descartar edição sem confirmação."""
+		if self.dialogoAtivo is not None:
+			dialogoAnterior = self.dialogoAtivo
 
-			answer = wx.MessageBox(
+			resposta = wx.MessageBox(
 				"Já existe uma edição aberta.\n\nDeseja descartar a edição atual e abrir um novo texto?",
 				"Editor da área de transferência",
 				wx.YES_NO | wx.ICON_QUESTION | wx.NO_DEFAULT,
-				oldDialog,
+				dialogoAnterior,
 			)
 
-			if answer != wx.YES:
-				oldDialog.Raise()
-				oldDialog.SetFocus()
+			if resposta != wx.YES:
+				dialogoAnterior.Raise()
+				dialogoAnterior.SetFocus()
 				return
 
-			self.activeDialog = None
-			oldDialog.EndModal(wx.ID_CANCEL)
+			self.dialogoAtivo = None
+			dialogoAnterior.EndModal(wx.ID_CANCEL)
 
-			wx.CallAfter(self.openEditor)
+			wx.CallAfter(self.abrirEditor)
 			return
 
-		dialog = None
+		dialogo = None
 
 		try:
 			try:
-				clipboard_text = api.getClipData() or ""
+				textoAreaTransferencia = api.getClipData() or ""
 			except Exception:
-				clipboard_text = ""
+				textoAreaTransferencia = ""
 
-			self.lastClipboardText = clipboard_text
-			self.recordClipboard(clipboard_text)
+			self.ultimoTextoAreaTransferencia = textoAreaTransferencia
+			self.registrarAreaTransferencia(textoAreaTransferencia)
 
-			dialog = ClipboardEditorDialog(
+			dialogo = DialogoEditorAreaTransferencia(
 				gui.mainFrame,
-				clipboard_text,
-				self.clipboardHistory,
+				textoAreaTransferencia,
+				self.historicoAreaTransferencia,
 			)
 
-			self.activeDialog = dialog
-			result = dialog.ShowModal()
+			self.dialogoAtivo = dialogo
+			resultado = dialogo.ShowModal()
 
-			if result == wx.ID_OK:
+			if resultado == wx.ID_OK:
 				ui.message("Área de transferência atualizada!")
 			else:
 				ui.message("Edição cancelada.")
@@ -680,19 +687,19 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			ui.message("Erro ao executar o editor da área de transferência.")
 
 		finally:
-			if dialog is not None:
-				if self.activeDialog is dialog:
-					self.activeDialog = None
-				dialog.Destroy()
+			if dialogo is not None:
+				if self.dialogoAtivo is dialogo:
+					self.dialogoAtivo = None
+				dialogo.Destroy()
 
 	# --------------------------------------------------------
 	# ENCERRAMENTO DO PLUGIN
 	# --------------------------------------------------------
 
 	def terminate(self):
-		self.terminated = True
+		self.encerrado = True
 
-		if hasattr(self, "clipboardTimer") and self.clipboardTimer.IsRunning():
-			self.clipboardTimer.Stop()
+		if hasattr(self, "temporizadorAreaTransferencia") and self.temporizadorAreaTransferencia.IsRunning():
+			self.temporizadorAreaTransferencia.Stop()
 
 		super().terminate()

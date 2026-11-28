@@ -11,7 +11,7 @@ uv run prek run --all-files
 Criar versão local do instalável:
 ```
 uv run scons -c
-uv run scons -c
+uv run scons
 ```
 
 ## Tarefas
