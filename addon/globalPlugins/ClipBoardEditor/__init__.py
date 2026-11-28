@@ -215,7 +215,7 @@ class DialogoEditorAreaTransferencia(wx.Dialog):
 		self.controleTexto = wx.TextCtrl(
 			self,
 			value=textoAreaTransferencia,
-			style=wx.TE_MULTILINE | wx.TE_DONTWRAP | wx.HSCROLL | wx.TE_RICH2,
+			style=wx.TE_MULTILINE | wx.TE_DONTWRAP | wx.HSCROLL,
 		)
 
 		self.controleTexto.SetName("Texto para edição")
