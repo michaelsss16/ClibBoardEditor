@@ -1,4 +1,5 @@
 import globalPluginHandler
+import addonHandler
 from scriptHandler import script
 
 import wx
@@ -10,6 +11,10 @@ import logHandler
 import json
 import re
 import xml.etree.ElementTree as ET
+
+from . import salvamento_arquivo
+
+addonHandler.initTranslation()
 
 # ============================================================
 # CONFIGURAÇÕES E CONSTANTES
@@ -194,7 +199,10 @@ class DialogoEditorAreaTransferencia(wx.Dialog):
 
 		instrucaoEdicao = wx.StaticText(
 			self,
-			label="Edite o conteúdo. Pressione Ctrl+Shift+S para salvar, ou ESC para cancelar.",
+			label=_(
+				"Edite o conteúdo. Pressione Ctrl+S para salvar e fechar, "
+				"Ctrl+Shift+S para salvar como, ou ESC para cancelar.",
+			),
 		)
 
 		organizadorPrincipal.Add(
@@ -319,8 +327,12 @@ class DialogoEditorAreaTransferencia(wx.Dialog):
 
 		botaoSalvar = wx.Button(
 			self,
-			wx.ID_OK,
-			"Salvar (Ctrl+Shift+S)",
+			label=_("Salvar (Ctrl+S)"),
+		)
+
+		self.botaoSalvarComo = wx.Button(
+			self,
+			label=_("Salvar como (Ctrl+Shift+S)"),
 		)
 
 		botaoCancelar = wx.Button(
@@ -331,6 +343,13 @@ class DialogoEditorAreaTransferencia(wx.Dialog):
 
 		organizadorBotoes.Add(
 			botaoSalvar,
+			0,
+			wx.ALL,
+			5,
+		)
+
+		organizadorBotoes.Add(
+			self.botaoSalvarComo,
 			0,
 			wx.ALL,
 			5,
@@ -361,6 +380,7 @@ class DialogoEditorAreaTransferencia(wx.Dialog):
 		self.controleTexto.Bind(wx.EVT_TEXT, self.aoTextoAlterado)
 
 		botaoSalvar.Bind(wx.EVT_BUTTON, self.salvarEFechar)
+		self.botaoSalvarComo.Bind(wx.EVT_BUTTON, self.salvarComoArquivo)
 		botaoCancelar.Bind(wx.EVT_BUTTON, self.cancelarEFechar)
 
 		self.atualizarBotaoFormatar()
@@ -494,8 +514,14 @@ class DialogoEditorAreaTransferencia(wx.Dialog):
 			self.carregarItemHistorico()
 			return
 
-		# Ctrl+Shift+S salva e fecha
+		# Ctrl+Shift+S salva uma cópia em arquivo sem fechar o editor.
 		if modificadores == (wx.MOD_CONTROL | wx.MOD_SHIFT) and codigoTecla in (ord("S"), ord("s")):
+			evento.StopPropagation()
+			self.salvarComoArquivo()
+			return
+
+		# Ctrl+S atualiza a área de transferência e fecha o editor.
+		if modificadores == wx.MOD_CONTROL and codigoTecla in (ord("S"), ord("s")):
 			evento.StopPropagation()
 			self.salvarEFechar()
 			return
@@ -531,6 +557,16 @@ class DialogoEditorAreaTransferencia(wx.Dialog):
 				exc_info=True,
 			)
 			ui.message("Não foi possível atualizar a área de transferência.")
+
+	def salvarComoArquivo(self, evento=None):
+		try:
+			salvamento_arquivo.salvarComoArquivo(
+				self,
+				self.controleTexto.GetValue(),
+				self.formatoDetectado,
+			)
+		finally:
+			self.controleTexto.SetFocus()
 
 	# --------------------------------------------------------
 	# CANCELAR

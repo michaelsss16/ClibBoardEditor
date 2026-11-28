@@ -3,6 +3,7 @@ import sys
 import types
 import unittest
 from pathlib import Path
+from unittest.mock import Mock
 
 
 def carregarModuloPlugin():
@@ -10,6 +11,7 @@ def carregarModuloPlugin():
 	modulosOriginais = {}
 	modulosFakes = {
 		"globalPluginHandler": types.ModuleType("globalPluginHandler"),
+		"addonHandler": types.ModuleType("addonHandler"),
 		"scriptHandler": types.ModuleType("scriptHandler"),
 		"wx": types.ModuleType("wx"),
 		"api": types.ModuleType("api"),
@@ -24,12 +26,18 @@ def carregarModuloPlugin():
 
 	try:
 		modulosFakes["globalPluginHandler"].GlobalPlugin = type("GlobalPlugin", (), {})
+		modulosFakes["addonHandler"].initTranslation = lambda: None
 
 		def script(**_opcoes):
 			return lambda funcao: funcao
 
 		modulosFakes["scriptHandler"].script = script
 		modulosFakes["wx"].Dialog = type("Dialog", (), {})
+		modulosFakes["wx"].MOD_CONTROL = 1
+		modulosFakes["wx"].MOD_SHIFT = 2
+		modulosFakes["wx"].WXK_RETURN = 13
+		modulosFakes["wx"].WXK_NUMPAD_ENTER = 14
+		modulosFakes["wx"].WXK_ESCAPE = 27
 		modulosFakes["logHandler"].log = type("Log", (), {"error": lambda *args, **kwargs: None})()
 
 		caminho = (
@@ -39,9 +47,18 @@ def carregarModuloPlugin():
 			/ "ClipBoardEditor"
 			/ "__init__.py"
 		)
-		especificacao = importlib.util.spec_from_file_location("plugin_clipboard_editor", caminho)
+		especificacao = importlib.util.spec_from_file_location(
+			"plugin_clipboard_editor",
+			caminho,
+			submodule_search_locations=[str(caminho.parent)],
+		)
 		modulo = importlib.util.module_from_spec(especificacao)
-		especificacao.loader.exec_module(modulo)
+		sys.modules[especificacao.name] = modulo
+		try:
+			especificacao.loader.exec_module(modulo)
+		finally:
+			sys.modules.pop(f"{especificacao.name}.salvamento_arquivo", None)
+			sys.modules.pop(especificacao.name, None)
 		return modulo
 	finally:
 		for nome, original in modulosOriginais.items():
@@ -75,3 +92,41 @@ class TestPadronizacaoInit(unittest.TestCase):
 		resultado = self.modulo.formatarXML("<root><item>texto</item></root>")
 		self.assertIn("<root>", resultado)
 		self.assertIn("<item>texto</item>", resultado)
+
+	def test_atalhos_salvar_e_salvar_como_disparam_fluxos_distintos(self):
+		dialogo = self.modulo.DialogoEditorAreaTransferencia.__new__(
+			self.modulo.DialogoEditorAreaTransferencia,
+		)
+		dialogo.listaHistorico = types.SimpleNamespace(HasFocus=lambda: False)
+		dialogo.salvarEFechar = Mock()
+		dialogo.salvarComoArquivo = Mock()
+
+		class Evento:
+			def __init__(self, modificadores):
+				self.modificadores = modificadores
+				self.propagacaoInterrompida = False
+
+			def GetKeyCode(self):
+				return ord("S")
+
+			def GetModifiers(self):
+				return self.modificadores
+
+			def StopPropagation(self):
+				self.propagacaoInterrompida = True
+
+			def Skip(self):
+				raise AssertionError("O atalho não deve ser propagado.")
+
+		eventoSalvar = Evento(self.modulo.wx.MOD_CONTROL)
+		dialogo.aoPressionarTecla(eventoSalvar)
+		dialogo.salvarEFechar.assert_called_once()
+		dialogo.salvarComoArquivo.assert_not_called()
+		self.assertTrue(eventoSalvar.propagacaoInterrompida)
+
+		dialogo.salvarEFechar.reset_mock()
+		eventoSalvarComo = Evento(self.modulo.wx.MOD_CONTROL | self.modulo.wx.MOD_SHIFT)
+		dialogo.aoPressionarTecla(eventoSalvarComo)
+		dialogo.salvarComoArquivo.assert_called_once()
+		dialogo.salvarEFechar.assert_not_called()
+		self.assertTrue(eventoSalvarComo.propagacaoInterrompida)

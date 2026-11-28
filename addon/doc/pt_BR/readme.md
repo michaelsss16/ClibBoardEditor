@@ -8,6 +8,7 @@ Editor da área de transferência para o NVDA. Este complemento permite alterar 
 - Consultar um histórico temporário com até **10 textos copiados**.
 - Recuperar uma entrada do histórico para continuar a edição.
 - Identificar e formatar automaticamente JSON, XML e SQL.
+- Salvar o texto editado em um arquivo de texto, JSON, XML ou SQL.
 - Receber respostas por voz após salvar, cancelar ou formatar.
 - Navegar pela interface usando o teclado.
 
@@ -42,13 +43,15 @@ O complemento abre uma janela com:
 - uma área de texto para editar o conteúdo atual da área de transferência;
 - uma lista com os últimos 10 textos detectados;
 - um botão de formatação, exibido quando o conteúdo é JSON, XML ou SQL válido;
-- os botões **Salvar** e **Cancelar**.
+- os botões **Salvar**, **Salvar como** e **Cancelar**.
 
 O foco começa na área de texto. O conteúdo atual da área de transferência é carregado automaticamente.
 
 ### Editar e salvar
 
-Altere o texto na área de edição e escolha **Salvar**, ou pressione **Ctrl+Shift+S**. O conteúdo editado será copiado de volta para a área de transferência e o NVDA anunciará que a operação foi concluída.
+Altere o texto na área de edição e escolha **Salvar**, ou pressione **Ctrl+S**. O conteúdo editado será copiado de volta para a área de transferência e o NVDA anunciará que a operação foi concluída. O editor será fechado.
+
+Para gravar o texto atual em disco sem fechar o editor, escolha **Salvar como**, ou pressione **Ctrl+Shift+S**. Na janela nativa, escolha o nome, a pasta e a extensão; há filtros para Texto (`.txt`), JSON (`.json`), XML (`.xml`), SQL (`.sql`) e todos os arquivos. Quando o conteúdo for reconhecido como JSON, XML ou SQL, o nome e o filtro correspondentes serão sugeridos. O NVDA anunciará se o arquivo foi salvo, se a operação foi cancelada ou se ocorreu um erro.
 
 Para fechar o editor sem alterar a área de transferência, escolha **Cancelar**, ou pressione **Esc**.
 
@@ -105,7 +108,8 @@ O atalho pode ser alterado em **NVDA > Preferências > Definir comandos**, na ca
 
 | Atalho | Ação |
 |---|---|
-| Ctrl+Shift+S | Salvar e fechar |
+| Ctrl+S | Salvar na área de transferência e fechar |
+| Ctrl+Shift+S | Salvar como arquivo e manter o editor aberto |
 | Ctrl+Shift+F | Formatar JSON, XML ou SQL |
 | Enter, com a lista do histórico em foco | Carregar o texto selecionado |
 | Tab / Shift+Tab | Navegar pelos controles |
