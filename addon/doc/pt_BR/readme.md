@@ -14,7 +14,7 @@ Editor da área de transferência para o NVDA. Este complemento permite alterar 
 
 ## Compatibilidade
 
-- Versão atual: **1.0.0**
+- Versão atual: **1.1.0**
 - Versão mínima do NVDA: **2026.3**
 - Versão do NVDA testada: **2026.3**
 
@@ -133,7 +133,7 @@ uv sync
 uv run scons
 ```
 
-O comando gera o pacote `ClipBoardEditor-1.0.0.nvda-addon` na raiz do repositório.
+O comando gera o pacote `ClipBoardEditor-1.1.0.nvda-addon` na raiz do repositório.
 
 Para converter os arquivos de documentação Markdown em HTML:
 

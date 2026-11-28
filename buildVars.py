@@ -1,7 +1,12 @@
 # Build customizations
 # Change this file instead of sconstruct or manifest files, whenever possible.
 
-from site_scons.site_tools.NVDATool.typings import AddonInfo, BrailleTables, SymbolDictionaries, SpeechDictionaries
+from site_scons.site_tools.NVDATool.typings import (
+	AddonInfo,
+	BrailleTables,
+	SymbolDictionaries,
+	SpeechDictionaries,
+)
 
 # Since some strings in `addon_info` are translatable,
 # we need to include them in the .po files.
@@ -14,9 +19,14 @@ from site_scons.site_tools.NVDATool.utils import _
 addon_info = AddonInfo(
 	addon_name="ClipBoardEditor",
 	addon_summary=_("Editor da área de transferência"),
-	addon_description=_("""Edite o texto da área de transferência, consulte os últimos 10 textos copiados e formate conteúdo JSON, XML ou SQL."""),
-	addon_version="1.0.0",
-	addon_changelog=_("Adiciona atalhos de funções, melhoria em formatação xml, json e sql. Corrige bug de quebra de linha."),
+	addon_description=_(
+		"""Edite o texto da área de transferência, consulte os últimos 10 textos copiados e formate conteúdo JSON, XML ou SQL.""",
+	),
+	addon_version="1.1.0",
+	addon_changelog=_(
+		"Adiciona Salvar como com Ctrl+Shift+S e mantém Ctrl+S para salvar e fechar. "
+		"Melhora atalhos e formatação e padroniza nomes internos em português.",
+	),
 	addon_author="Michael Silva<michaelsss16@gmail.com>",
 	addon_url="https://github.com/michaelsss16/ClipBoardEditor",
 	addon_sourceURL="https://github.com/michaelsss16/ClipBoardEditor",
