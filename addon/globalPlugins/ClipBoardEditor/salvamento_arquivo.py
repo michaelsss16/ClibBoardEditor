@@ -27,7 +27,7 @@ def salvarComoArquivo(pai, texto, formatoDetectado=None):
 	nomeSugerido = f"clipboard.{extensaoSugerida}"
 	filtros = _(
 		"Texto (*.txt)|*.txt|JSON (*.json)|*.json|XML (*.xml)|*.xml|"
-		"SQL (*.sql)|*.sql|Todos os arquivos (*.*)|*.*"
+		"SQL (*.sql)|*.sql|Todos os arquivos (*.*)|*.*",
 	)
 
 	dialogo = wx.FileDialog(
